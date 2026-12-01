@@ -1,11 +1,6 @@
-import { describe, it, expect, beforeEach, vi } from "vitest";
-
-// Mock the axios client the token helpers depend on.
-vi.mock("@/lib/axiosClient", () => ({
-  default: { post: vi.fn() },
-}));
-
-import apiClient from "@/lib/axiosClient";
+import { describe, it, expect, beforeEach, afterEach } from "vitest";
+import axios from "axios";
+import MockAdapter from "axios-mock-adapter";
 import {
   refreshAccessToken,
   setTokens,
@@ -14,12 +9,9 @@ import {
   clearTokens,
 } from "@/lib/token";
 
-const mockedPost = apiClient.post as unknown as ReturnType<typeof vi.fn>;
-
 describe("token storage", () => {
   beforeEach(() => {
     localStorage.clear();
-    vi.clearAllMocks();
   });
 
   it("stores access and refresh", () => {
@@ -44,18 +36,25 @@ describe("token storage", () => {
 });
 
 describe("refreshAccessToken", () => {
+  // The refresh call uses the global axios instance, outside apiClient's interceptors.
+  let auth: MockAdapter;
+
   beforeEach(() => {
     localStorage.clear();
-    vi.clearAllMocks();
+    auth = new MockAdapter(axios);
+  });
+
+  afterEach(() => {
+    auth.restore();
   });
 
   it("persists the rotated refresh token returned by the backend", async () => {
     setTokens("old-access", "old-refresh");
-    mockedPost.mockResolvedValue({ data: { access: "new-access", refresh: "new-refresh" } });
+    auth.onPost("/token/refresh/").reply(200, { access: "new-access", refresh: "new-refresh" });
 
     const access = await refreshAccessToken();
 
-    expect(mockedPost).toHaveBeenCalledWith("/token/refresh/", { refresh: "old-refresh" });
+    expect(JSON.parse(auth.history.post[0].data)).toEqual({ refresh: "old-refresh" });
     expect(access).toBe("new-access");
     expect(getAccessToken()).toBe("new-access");
     // The key fix: the rotated refresh token must replace the old one.
@@ -64,15 +63,38 @@ describe("refreshAccessToken", () => {
 
   it("keeps the old refresh token when the backend does not rotate", async () => {
     setTokens("old-access", "old-refresh");
-    mockedPost.mockResolvedValue({ data: { access: "new-access" } });
+    auth.onPost("/token/refresh/").reply(200, { access: "new-access" });
 
     await refreshAccessToken();
 
     expect(getRefreshToken()).toBe("old-refresh");
   });
 
+  it("sends a single request for concurrent callers", async () => {
+    setTokens("old-access", "old-refresh");
+    auth.onPost("/token/refresh/").reply(200, { access: "new-access", refresh: "new-refresh" });
+
+    const tokens = await Promise.all([refreshAccessToken(), refreshAccessToken(), refreshAccessToken()]);
+
+    expect(tokens).toEqual(["new-access", "new-access", "new-access"]);
+    expect(auth.history.post).toHaveLength(1);
+  });
+
+  it("refreshes again once the previous refresh has settled", async () => {
+    setTokens("old-access", "r1");
+    auth.onPost("/token/refresh/").replyOnce(200, { access: "a2", refresh: "r2" });
+    auth.onPost("/token/refresh/").replyOnce(200, { access: "a3", refresh: "r3" });
+
+    await refreshAccessToken();
+    await refreshAccessToken();
+
+    expect(auth.history.post).toHaveLength(2);
+    expect(JSON.parse(auth.history.post[1].data)).toEqual({ refresh: "r2" });
+    expect(getAccessToken()).toBe("a3");
+  });
+
   it("throws when there is no refresh token", async () => {
     await expect(refreshAccessToken()).rejects.toThrow("No refresh token");
-    expect(mockedPost).not.toHaveBeenCalled();
+    expect(auth.history.post).toHaveLength(0);
   });
 });
