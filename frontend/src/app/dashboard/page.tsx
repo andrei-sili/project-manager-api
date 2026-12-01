@@ -41,7 +41,7 @@ export default function DashboardPage() {
 
   useEffect(() => {
     Promise.all([
-      getProjects(),
+      getProjects().catch(() => [] as Project[]),
       getTimeSummary().catch(() => null),
       getActivity(6).catch(() => [] as ActivityLog[]),
     ]).then(([p, s, a]) => {

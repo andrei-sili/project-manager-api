@@ -18,7 +18,9 @@ export default function TeamsPage() {
   }, []);
 
   React.useEffect(() => {
-    loadTeams().finally(() => setLoading(false));
+    loadTeams()
+      .catch(() => setTeams([]))
+      .finally(() => setLoading(false));
   }, [loadTeams]);
 
   if (!user || loading) return <div className="text-emerald-400">Loading teams...</div>;

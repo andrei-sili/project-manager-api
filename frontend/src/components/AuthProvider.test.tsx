@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const push = vi.fn();
@@ -11,13 +11,15 @@ vi.mock("next/navigation", () => ({
 
 vi.mock("@/lib/axiosClient", () => ({
   default: { get: vi.fn(), post: vi.fn() },
+  setSessionExpiredHandler: vi.fn(() => () => {}),
 }));
 
-import apiClient from "@/lib/axiosClient";
+import apiClient, { setSessionExpiredHandler } from "@/lib/axiosClient";
 import { AuthProvider, useAuth } from "@/components/AuthProvider";
 
 const mockedGet = apiClient.get as unknown as ReturnType<typeof vi.fn>;
 const mockedPost = apiClient.post as unknown as ReturnType<typeof vi.fn>;
+const mockedSetHandler = setSessionExpiredHandler as unknown as ReturnType<typeof vi.fn>;
 
 function Consumer() {
   const { user, login, logout } = useAuth();
@@ -68,5 +70,22 @@ describe("AuthProvider", () => {
     await waitFor(() => expect(replace).toHaveBeenCalledWith("/login"));
     expect(localStorage.getItem("access")).toBeNull();
     expect(localStorage.getItem("refresh")).toBeNull();
+  });
+
+  it("logs out when the API client reports the session expired", async () => {
+    localStorage.setItem("access", "a1");
+    localStorage.setItem("refresh", "r1");
+    mockedGet.mockResolvedValue({ data: { id: 1, email: "ana@example.com", first_name: "Ana", last_name: "P" } });
+    mockedPost.mockResolvedValue({ data: {} }); // best-effort /logout/
+
+    renderProvider();
+    await waitFor(() => expect(screen.getByTestId("user")).toHaveTextContent("ana@example.com"));
+
+    const onSessionExpired = mockedSetHandler.mock.calls.at(-1)![0] as () => void;
+    act(() => onSessionExpired());
+
+    await waitFor(() => expect(screen.getByTestId("user")).toHaveTextContent("anonymous"));
+    expect(replace).toHaveBeenCalledWith("/login");
+    expect(localStorage.getItem("access")).toBeNull();
   });
 });

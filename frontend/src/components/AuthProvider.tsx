@@ -2,13 +2,14 @@
 
 import React, {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useState,
   ReactNode,
 } from "react";
 import { useRouter } from "next/navigation";
-import apiClient from "@/lib/axiosClient";
+import apiClient, { setSessionExpiredHandler } from "@/lib/axiosClient";
 import { getErrorMessage } from "@/lib/errors";
 import {
   getAccessToken,
@@ -55,17 +56,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
 
+    // Restoring the session handles its own failure (anonymous state, no
+    // redirect), so these calls opt out of the interceptor's refresh-or-logout.
     try {
-      const res = await apiClient.get<User>("/users/me/", {
-        headers: { Authorization: `Bearer ${access}` },
-      });
+      const res = await apiClient.get<User>("/users/me/", { skipAuthRefresh: true });
       setUser(res.data);
     } catch {
       try {
-        const newAccess = await refreshAccessToken();
-        const retryRes = await apiClient.get<User>("/users/me/", {
-          headers: { Authorization: `Bearer ${newAccess}` },
-        });
+        await refreshAccessToken();
+        const retryRes = await apiClient.get<User>("/users/me/", { skipAuthRefresh: true });
         setUser(retryRes.data);
       } catch {
         clearTokens();
@@ -84,7 +83,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const res = await apiClient.post<{ access: string; refresh: string }>(
         "/token_obtain_pair/",
-        { email, password }
+        { email, password },
+        { skipAuthRefresh: true },
       );
       setTokens(res.data.access, res.data.refresh);
       await refreshUser();
@@ -97,16 +97,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   /** Clears session and navigates to /login */
-  const logout = (): void => {
+  const logout = useCallback((): void => {
     const refresh = getRefreshToken();
     if (refresh) {
       // Best-effort: blacklist the refresh token server-side; ignore failures.
-      apiClient.post("/logout/", { refresh }).catch(() => {});
+      apiClient.post("/logout/", { refresh }, { skipAuthRefresh: true }).catch(() => {});
     }
     clearTokens();
     setUser(null);
     router.replace("/login");
-  };
+  }, [router]);
+
+  // When the API client cannot refresh an expired session, end it here.
+  useEffect(() => setSessionExpiredHandler(logout), [logout]);
 
   useEffect(() => {
     refreshUser();
