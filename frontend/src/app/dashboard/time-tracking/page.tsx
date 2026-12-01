@@ -38,7 +38,10 @@ export default function TimeTrackingPage() {
   const getElapsed = useTimerStore((s) => s.getElapsed);
 
   useEffect(() => {
-    Promise.all([getAllTimeEntries(), getTimeSummary().catch(() => null)]).then(([e, s]) => {
+    Promise.all([
+      getAllTimeEntries().catch(() => [] as TimeEntry[]),
+      getTimeSummary().catch(() => null),
+    ]).then(([e, s]) => {
       setEntries(e);
       setSummary(s);
     });

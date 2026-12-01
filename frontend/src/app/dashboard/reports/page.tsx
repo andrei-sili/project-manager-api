@@ -40,7 +40,10 @@ export default function ReportsPage() {
   const [summary, setSummary] = useState<TimeSummary | null>(null);
 
   useEffect(() => {
-    Promise.all([getProjects(), getTimeSummary().catch(() => null)]).then(([p, s]) => {
+    Promise.all([
+      getProjects().catch(() => [] as Project[]),
+      getTimeSummary().catch(() => null),
+    ]).then(([p, s]) => {
       setProjects(p);
       setSummary(s);
     });

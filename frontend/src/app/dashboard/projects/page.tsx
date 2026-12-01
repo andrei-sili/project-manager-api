@@ -20,11 +20,13 @@ export default function ProjectsPage() {
     axiosClient
       .get(`/projects/`)
       .then(res => setProjects(Array.isArray(res.data.results) ? res.data.results : []))
+      .catch(() => setProjects([]))
       .finally(() => setLoading(false));
 
     axiosClient
       .get(`/teams/`)
-      .then(res => setTeams(Array.isArray(res.data.results) ? res.data.results : []));
+      .then(res => setTeams(Array.isArray(res.data.results) ? res.data.results : []))
+      .catch(() => setTeams([]));
   }, [showModal]); // reload when a project is added
 
   // Search & filter
