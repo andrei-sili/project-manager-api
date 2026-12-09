@@ -1,7 +1,18 @@
 # Reverse proxy for the API host (e.g. api.andreisili.com).
 # Caddy obtains and renews a Let's Encrypt certificate automatically and
 # transparently proxies both HTTP and WebSocket (/ws/) traffic to Daphne.
+{
+	# P-384 certificate keys: 256-bit curves are no longer accepted for new keys.
+	key_type p384
+}
+
 {$API_DOMAIN} {
+	# TLS 1.3 with hybrid post-quantum key exchange only: a client that cannot do
+	# X25519MLKEM768 is refused instead of falling back to a classical exchange.
+	tls {
+		protocols tls1.3
+		curves x25519mlkem768
+	}
 	encode zstd gzip
 	reverse_proxy backend:8000
 }
