@@ -139,7 +139,7 @@ The demo runs on a split, fully-Dockerised stack:
 - **Backend** — an Oracle Cloud VM running `docker-compose.prod.yml`
   (PostgreSQL + Redis + Django/Daphne) behind **Caddy**, which terminates
   HTTPS with automatic Let's Encrypt certificates. The app container runs as a
-  non-root user; transactional email is sent through **Resend** (SMTP).
+  non-root user; transactional email is sent through **Brevo** (SMTP relay).
 - **Frontend** — **Vercel**, auto-deployed on every push to `main`, with a
   Content-Security-Policy and security headers set in `next.config.ts`.
 - **Demo hygiene** — a nightly cron reseeds the demo data and removes any
