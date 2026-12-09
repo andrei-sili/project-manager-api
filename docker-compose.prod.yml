@@ -51,7 +51,7 @@ services:
       DATABASE_USER: ${DATABASE_USER:-projectmanager}
       DATABASE_PASSWORD: ${DATABASE_PASSWORD}
       REDIS_URL: redis://redis:6379/0
-      # Email (Resend SMTP in production; defaults to the console backend).
+      # Email (Brevo SMTP relay in production; defaults to the console backend).
       EMAIL_BACKEND: ${EMAIL_BACKEND:-django.core.mail.backends.console.EmailBackend}
       EMAIL_HOST: ${EMAIL_HOST:-}
       EMAIL_PORT: ${EMAIL_PORT:-587}
